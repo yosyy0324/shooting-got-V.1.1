@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Gemini Shooting RPG - Full Skills</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@800&display=swap');
+        
+        body { 
+            margin: 0; overflow: hidden; background: #111; 
+            font-family: 'M PLUS Rounded 1c', sans-serif; 
+            touch-action: none; color: white; font-weight: 800;
+            text-shadow: 2px 2px 0 #000;
+        }
+        canvas { display: block; width: 100vw; height: 100vh; }
+        
+        .screen {
+            position: absolute; inset: 0; background: rgba(0,0,0,0.9);
+            display: none; flex-direction: column; align-items: center; padding: 20px;
+            pointer-events: auto; z-index: 100; overflow-y: auto;
+        }
+
+        #menu-screen { background: linear-gradient(135deg, #ffaa00, #ff5500); }
+
+        .large-btn {
+            width: 90%; max-width: 320px; padding: 15px; margin: 10px;
+            font-size: 22px; border-radius: 15px; border: 3px solid #fff; cursor: pointer;
+            background: #444; color: white; font-family: inherit; font-weight: bold;
+            box-shadow: 0 5px 0 #222; transition: 0.1s; text-shadow: 1px 1px 0 #000;
+        }
+        .large-btn:active { transform: translateY(4px); box-shadow: 0 1px 0 #222; }
+        
+        .up-btn { 
+            background: #333; color: white; border: 2px solid #fff; 
+            padding: 10px; font-size: 14px; border-radius: 8px; cursor: pointer;
+            font-family: inherit; font-weight: bold;
+        }
+        .up-btn:disabled { opacity: 0.5; background: #222; border-color: #555; color: #888; }
+
+        .card-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; width: 100%; max-width: 400px; }
+        .card { 
+            aspect-ratio: 1; border-radius: 12px; font-size: 11px; 
+            display: flex; flex-direction: column; align-items: center; justify-content: center; 
+            text-align: center; cursor: pointer; border: 3px solid #333;
+            background: #444; box-shadow: 2px 2px 5px rgba(0,0,0,0.5);
+        }
+        .card.selected { border-color: #fff; background: #666; transform: scale(1.05); }
+        .bg-star1 { border-color: #888; } .bg-star2 { border-color: #5f5; } 
+        .bg-star3 { border-color: #f55; } .bg-star4 { border-color: #f0f; }
+
+        #battle-ui { position: absolute; top: 10px; right: 10px; text-align: right; display: none; z-index: 10; pointer-events: none; }
+        .hud-text { font-size: 24px; color: #ffd700; -webkit-text-stroke: 1px black; }
+    </style>
+</head>
+<body>
+
+    <div id="menu-screen" class="screen" style="display: flex;">
+        <div style="width:100%; display:flex; justify-content:space-between; margin-bottom:10px;">
+            <div id="menu-hi" style="font-size:20px;">HI: 0</div>
+            <div id="menu-dia" style="font-size:20px; background:#00000055; padding:5px 10px; border-radius:20px;">💎 0</div>
+        </div>
+        <h1 style="font-size: 40px; color:#fff; -webkit-text-stroke: 2px #000; margin-top:20px;">GEMINI<br>SHOOT</h1>
+        <div style="background: rgba(0,0,0,0.3); padding: 15px; border-radius: 15px; margin: 20px 0; width: 80%;">
+            <div style="font-size:14px; color:#eee;">現在のキャラ</div>
+            <div id="current-char-name" style="font-size:28px; color:#fff; margin-top:5px;">ノーマル</div>
+        </div>
+        <button class="large-btn" style="background:#ffcc00; color:#000; text-shadow:none;" onclick="openGacha()">ガチャ (100💎)</button>
+        <button class="large-btn" style="background:#00aaff;" onclick="openEdit()">編成</button>
+        <button class="large-btn" style="background:#ff3333;" onclick="startBattle()">戦闘開始</button>
+    </div>
+
+    <div id="edit-screen" class="screen">
+        <h2 style="color:#00aaff;">キャラ編成</h2>
+        <div id="char-desc" style="width:90%; min-height:80px; background:#333; padding:15px; border-radius:15px; margin-bottom:20px; border:2px solid #fff;">キャラを選んでね</div>
+        <div class="card-grid" id="edit-grid"></div>
+        <button class="large-btn" onclick="toMenu()">戻る</button>
+    </div>
+
+    <div id="gacha-screen" class="screen">
+        <h2 style="color:#ffcc00;">ガチャ</h2>
+        <div id="gacha-dia" style="margin-bottom:10px; font-size:20px;">💎 0</div>
+        <div id="gacha-results" style="min-height:120px; display:flex; align-items:center; justify-content:center; margin-bottom:20px;">
+            <div style="color:#888;">ボタンを押して運試し！</div>
+        </div>
+        <button class="large-btn" style="background:#ffcc00; color:#000; text-shadow:none;" onclick="drawGacha()">1回引く (100💎)</button>
+        <button class="large-btn" onclick="toMenu()">戻る</button>
+    </div>
+
+    <div id="shop-screen" class="screen">
+        <h2 style="color:#ffcc00;">SHOP</h2>
+        <p id="shop-money" style="color:#fff; font-size:32px;">¥0</p>
+        <div id="shop-container" style="display:grid; grid-template-columns:1fr 1fr; gap:10px; width:100%; max-width:400px;"></div>
+        <button class="large-btn" style="background:#00aaff; margin-top:20px;" onclick="closeShop()">次のWAVEへ</button>
+    </div>
+
+    <div id="battle-ui">
+        <div id="b-money" class="hud-text">¥0</div>
+        <div id="b-timer" class="hud-text" style="font-size:40px; color:#fff;">30</div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const CHARS = {
+            'c_normal': { id:'c_normal', name:'ノーマル', star:1, color:'#0f0', desc:'初期装備。ふつうの性能。', prob:60 },
+            'c_burning': { id:'c_burning', name:'バーニング', star:1, color:'#f00', desc:'敵に火傷(2秒間)を与えるぞ！', prob:60 },
+            'c_diamond': { id:'c_diamond', name:'ダイヤング', star:1, color:'#00f', desc:'敵を倒すと10%で2ダイヤ落とす！', prob:60 },
+            'c_drago': { id:'c_drago', name:'ドラゴ', star:1, color:'#0f0', desc:'9秒毎にドラゴン召喚！', prob:60 },
+            'c_punch': { id:'c_punch', name:'パンチ', star:1, color:'#fa0', desc:'最初から威力が高い！', prob:60 },
+            'c_salary': { id:'c_salary', name:'サラリーマン', star:2, color:'#aaa', desc:'30%でお金2倍！買い物上手。', prob:25 },
+            'c_time': { id:'c_time', name:'タイマーン', star:2, color:'#fff', desc:'敵を0.1秒止める！', prob:25 },
+            'c_poison': { id:'c_poison', name:'ドクドクーノ', star:2, color:'#a0a', desc:'敵を毒にするぞ！', prob:25 },
+            'c_venus': { id:'c_venus', name:'ヴィーナス', star:2, color:'#aaf', desc:'1回だけ復活できる女神。', prob:25 },
+            'c_bomber': { id:'c_bomber', name:'ボンバー', star:3, color:'#c00', desc:'弾が爆発する！', prob:10 },
+            'c_dragon_master': { id:'c_dragon_master', name:'ドラゴン', star:3, color:'#080', desc:'龍登りを最初から装備！', prob:10 },
+            'c_billion': { id:'c_billion', name:'ビリオネア', star:3, color:'#ffd700', desc:'最初からお金持ち。', prob:10 },
+            'c_maou': { id:'c_maou', name:'ダイマオウ', star:4, color:'#404', desc:'最強クラスの魔王。毒の波！', prob:5 },
+            'c_elon': { id:'c_elon', name:'イーロン', star:4, color:'#fff', desc:'お金稼ぎの天才。', prob:5 },
+            'c_goku': { id:'c_goku', name:'ゴクウ', star:4, color:'#f60', desc:'極太ビームでなぎ払え！', prob:5 },
+        };
+
+        // 復活させた全スキルリスト
+        const SHOP_ITEMS = [
+            { id: 'power',  name: '威力UP', cost: 100, scale:1.25, action: (u) => u.p += 0.25 },
+            { id: 'freq',   name: '連射UP', cost: 100, scale:1.25, action: (u) => u.f /= 1.05 },
+            { id: 'size',   name: '弾サイズ', cost: 50, scale:1.1, action: (u) => u.size *= 1.1 },
+            { id: 'crit',   name: 'クリティカル', cost: 600, once:true },
+            { id: 'bh',     name: 'BH弾(15%)', cost: 600, action: (u, item) => { if(!u.bhProb) u.bhProb=0.15; else u.bhProb+=0.01; if(u.bhProb>=0.2){ item.disabled=true; item.name="BH最大"; } else { item.name="BH率+1%"; item.cost=500; } } },
+            { id: 'dragon', name: '龍登り', cost: 1500, once:true },
+            { id: 'count2', name: '2連装', cost: 800, once:true },
+            { id: 'pierce', name: '貫通弾', cost: 500, once:true },
+            { id: 'burst',  name: '4方向爆破', cost: 1200, once:true },
+            { id: 'laser',  name: '横レーザー', cost: 700, once:true },
+            { id: 'slow',   name: '減速ゾーン', cost: 500, once:true },
+            { id: 'rico',   name: '跳弾(HP半減)', cost: 400, once:true },
+            { id: 'katana', name: '刀の波', cost: 1000, once:true },
+            { id: 'bigExp', name: '爆発弾(80%)', cost: 1200, once:true }
+        ];
+
+        let userData = { hiScore: 0, diamonds: 0, inventory: ['c_normal'], equip: 'c_normal' };
+        let state = 'menu';
+        let gameData = {};
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+
+        function save() { localStorage.setItem('gemini_rpg_full', JSON.stringify(userData)); }
+        function load() {
+            const d = localStorage.getItem('gemini_rpg_full');
+            if(d) userData = JSON.parse(d);
+            updateMenuUI();
+        }
+
+        function updateMenuUI() {
+            document.getElementById('menu-hi').innerText = `HI: ${Math.floor(userData.hiScore)}`;
+            document.getElementById('menu-dia').innerText = `💎 ${userData.diamonds}`;
+            document.getElementById('gacha-dia').innerText = `💎 ${userData.diamonds}`;
+            document.getElementById('current-char-name').innerText = CHARS[userData.equip].name;
+        }
+
+        function toMenu() {
+            document.querySelectorAll('.screen').forEach(s => s.style.display = 'none');
+            document.getElementById('menu-screen').style.display = 'flex';
+            updateMenuUI();
+        }
+
+        function openGacha() {
+            document.querySelectorAll('.screen').forEach(s => s.style.display = 'none');
+            document.getElementById('gacha-screen').style.display = 'flex';
+            document.getElementById('gacha-results').innerHTML = '<div style="color:#aaa;">何が出るかな？</div>';
+        }
+
+        function drawGacha() {
+            if (userData.diamonds < 100) return alert("ダイヤが足りないよ！(1回100💎)");
+            userData.diamonds -= 100;
+            
+            const r = Math.random()*100;
+            let rarity = r < 5 ? 4 : (r < 15 ? 3 : (r < 40 ? 2 : 1));
+            const pool = Object.values(CHARS).filter(c => c.star === rarity);
+            const picked = pool[Math.floor(Math.random()*pool.length)];
+            
+            const resDiv = document.getElementById('gacha-results');
+            resDiv.innerHTML = '';
+            const card = document.createElement('div');
+            card.className = `card bg-star${rarity}`;
+            card.style.width = '100px'; card.style.fontSize = '14px';
+            
+            let msg = `<span style="color:#0f0; font-weight:bold;">NEW!</span>`;
+            if(userData.inventory.includes(picked.id)) {
+                userData.diamonds += 50;
+                msg = `<span style="color:#ff0; font-weight:bold;">被り+50💎</span>`;
+            } else {
+                userData.inventory.push(picked.id);
+            }
+            card.innerHTML = `<span style="font-size:20px;">★${rarity}</span><br><span style="color:${picked.color}; font-size:16px; font-weight:bold;">${picked.name}</span><br>${msg}`;
+            resDiv.appendChild(card);
+            save(); updateMenuUI();
+        }
+
+        function openEdit() {
+            document.querySelectorAll('.screen').forEach(s => s.style.display = 'none');
+            document.getElementById('edit-screen').style.display = 'flex';
+            const grid = document.getElementById('edit-grid');
+            grid.innerHTML = '';
+            userData.inventory.forEach(id => {
+                const c = CHARS[id];
+                const el = document.createElement('div');
+                el.className = `card bg-star${c.star} ${userData.equip === id ? 'selected' : ''}`;
+                el.innerHTML = `<span style="font-size:14px; color:${c.color}">${c.name}</span><span style="font-size:10px;">★${c.star}</span>`;
+                el.onclick = () => {
+                    document.getElementById('char-desc').innerHTML = `
+                        <strong style="color:${c.color}; font-size:20px;">${c.name}</strong><br>
+                        ${c.desc}<br>
+                        <button class="up-btn" style="margin-top:10px; background:#00aaff; border-color:#fff;" onclick="equip('${id}')">これにする</button>
+                    `;
+                };
+                grid.appendChild(el);
+            });
+        }
+        function equip(id) { userData.equip = id; save(); openEdit(); }
+
+        function startBattle() {
+            document.querySelectorAll('.screen').forEach(s => s.style.display = 'none');
+            document.getElementById('battle-ui').style.display = 'block';
+            const c = CHARS[userData.equip];
+            let discount = c.id === 'c_salary' ? 0.95 : (c.id === 'c_elon' ? 0.9 : 1);
+            
+            gameData = {
+                money: c.id === 'c_billion' ? 500 : (c.id === 'c_elon' ? 1000 : 0),
+                score: 0, time: 30, total: 0,
+                up: { p: c.id === 'c_punch' ? 1.5 : (c.id === 'c_maou' ? 2.0 : 1.0), f: c.id === 'c_maou' ? 0.33 : 0.5, size: 8, dragon: c.id === 'c_dragon_master' },
+                bullets: [], enemies: [], dragons: [], waves: [], beams: [], effects: [],
+                timers: { spawn:0, shoot:0, dragon:0, wave:0, beam:0, itemRico:0, itemKata:0, itemExp:0 },
+                revived: false, char: c, discount: discount
+            };
+
+            // ショップ状態リセット
+            SHOP_ITEMS.forEach(i => { i.currentCost = i.cost; i.disabled = false; if(i.id==='bh') i.name="BH弾(15%)"; });
+            SHOP_ITEMS.forEach(i => i.currentCost = Math.ceil(i.cost * discount));
+
+            state = 'battle';
+            lastTime = performance.now();
+            loop();
+        }
+
+        let lastTime = 0;
+        const player = { x: canvas.width/2, y: canvas.height-120, w: 50, h: 50 };
+        const lineY = canvas.height - 110;
+
+        function loop() {
+            if(state === 'menu') return;
+            const now = performance.now();
+            const dt = (now - lastTime)/1000;
+            lastTime = now;
+            if(state === 'battle') update(dt);
+            draw();
+            requestAnimationFrame(loop);
+        }
+
+        function update(dt) {
+            const gd = gameData;
+            gd.time -= dt; gd.total += dt;
+            if(gd.time <= 0) { state = 'shop'; openShop(); return; }
+
+            // スキル：自動生成系
+            if(gd.char.id === 'c_drago') {
+                gd.timers.dragon += dt;
+                if(gd.timers.dragon >= 9) { gd.timers.dragon=0; spawnDragon(7, 40); }
+            }
+            if(gd.up.dragon) {
+                gd.timers.upDragon = (gd.timers.upDragon||0) + dt;
+                if(gd.timers.upDragon >= 7) { 
+                    gd.timers.upDragon=0; spawnDragon(500, 60); 
+                    if(gd.char.id === 'c_dragon_master') spawnDragon(500, 60);
+                }
+            }
+            if(gd.char.id === 'c_maou') {
+                gd.timers.wave += dt;
+                if(gd.timers.wave >= 8) { gd.timers.wave=0; gd.waves.push({y:player.y, vy:-150, p:3, poison:true}); }
+            }
+            if(gd.char.id === 'c_goku') {
+                gd.timers.beam += dt;
+                if(gd.timers.beam >= 7) { gd.timers.beam=0; gd.beams.push({x:player.x+15, duration:2, hitTimer:0}); }
+            }
+
+            // ショップスキル：自動生成系
+            if(gd.up.rico) {
+                gd.timers.itemRico += dt;
+                if(gd.timers.itemRico > 5) { gd.timers.itemRico=0; gd.bullets.push({x:player.x, y:player.y, w:15, h:15, vx:200, vy:-200, type:'rico', hits:[]}); }
+            }
+            if(gd.up.katana) {
+                gd.timers.itemKata += dt;
+                if(gd.timers.itemKata > 8) { gd.timers.itemKata=0; gd.waves.push({y:player.y-20, w:canvas.width, h:20, vy:-150, p:4}); }
+            }
+            if(gd.up.bigExp) {
+                gd.timers.itemExp += dt;
+                if(gd.timers.itemExp > 5) { gd.timers.itemExp=0; gd.bullets.push({x:player.x, y:player.y, w:20, h:20, vx:0, vy:-200, type:'bigExp', hits:[]}); }
+            }
+
+            // 射撃
+            gd.timers.shoot += dt;
+            if(gd.timers.shoot >= gd.up.f) {
+                gd.timers.shoot = 0;
+                const cnt = gd.up.count2 ? 2 : 1;
+                for(let i=0; i<cnt; i++) {
+                    const bx = cnt===2 ? (i===0 ? player.x : player.x+player.w-10) : player.x+player.w/2 - gd.up.size/2;
+                    let p = gd.up.p;
+                    let isCrit = gd.up.crit && Math.random()<0.3; if(isCrit) p*=3;
+                    let isBH = gd.up.bhProb > 0 && Math.random()<gd.up.bhProb; if(isBH) p=9999;
+                    gd.bullets.push({x:bx, y:player.y, w:gd.up.size, h:gd.up.size*2, vx:0, vy:-600, p:p, type:'norm', bh:isBH, crit:isCrit, hits:[]});
+                }
+            }
+
+            // 敵スポーン
+            gd.timers.spawn += dt;
+            if(gd.timers.spawn > Math.max(0.4, 1.5 - gd.total/20)) {
+                gd.timers.spawn = 0;
+                const hp = Math.ceil((1 + gd.total/8) * (1 + Math.random()*2));
+                gd.enemies.push({x:Math.random()*(canvas.width-50), y:-50, w:50, h:50, hp:hp, max:hp, s:60+gd.total*2, freeze:0, poison:0, burn:0});
+            }
+
+            // オブジェクト更新
+            gd.bullets.forEach((b,i) => { 
+                b.x += b.vx*dt; b.y += b.vy*dt; 
+                if(b.type==='rico' && (b.x<0 || b.x>canvas.width)) b.vx*=-1;
+                if(b.y<-50 || b.y>canvas.height) gd.bullets.splice(i,1); 
+            });
+            gd.dragons.forEach((d,i) => { d.y += d.vy*dt; if(d.y<-200) gd.dragons.splice(i,1); });
+            gd.waves.forEach((w,i) => { w.y += w.vy*dt; if(w.y<-50) gd.waves.splice(i,1); });
+            gd.beams.forEach((b,i) => { b.x=player.x+15; b.duration-=dt; b.hitTimer+=dt; if(b.duration<=0) gd.beams.splice(i,1); });
+            for(let i=gd.effects.length-1; i>=0; i--){ gd.effects[i].life-=dt; if(gd.effects[i].life<=0) gd.effects.splice(i,1); }
+
+            // 敵処理
+            gd.enemies.forEach((e,i) => {
+                let spd = e.s;
+                if(gd.up.slow && e.y > lineY-100) spd *= 0.5; // 減速ゾーンロジック
+                if(e.freeze > 0) e.freeze -= dt; else e.y += spd * dt;
+                
+                if(e.poison > 0) { e.hp -= 0.75 * dt; e.poison -= dt; }
+                if(e.burn > 0) { e.hp -= 1.0 * dt; e.burn -= dt; }
+
+                // ゲームオーバー判定
+                if(e.y > lineY) {
+                    if(gd.char.id === 'c_venus' && !gd.revived) {
+                        gd.revived = true; gd.enemies = []; alert("女神の力で復活！");
+                    } else { gameOver(); }
+                }
+
+                // レーザーダメージ
+                if(gd.up.laser && e.y < lineY/2+10 && e.y+e.h > lineY/2-10) { e.hp -= 2 * dt; } // 秒間2ダメ
+
+                // 当たり判定
+                gd.bullets.forEach((b, bi) => {
+                    if(checkHit(b,e) && !b.hits.includes(e)) {
+                        let dmg = b.p;
+                        if(b.type === 'rico') e.hp = Math.floor(e.hp/2);
+                        else if(b.type === 'bigExp') { createExp(b.x, b.y, 80, 0, 0, true); gd.bullets.splice(bi,1); return; } // HP80%減
+                        else {
+                            e.hp -= dmg;
+                            if(gd.char.id === 'c_burning') e.burn = 2;
+                            if(gd.char.id === 'c_time') e.freeze = 0.1;
+                            if(gd.char.id === 'c_poison') e.poison = 4;
+                            if(gd.char.id === 'c_bomber') createExp(b.x, b.y, 60, 0, 1);
+                        }
+                        b.hits.push(e);
+                        if(b.type === 'norm' && !gd.up.pierce) gd.bullets.splice(bi,1);
+                        if(gd.up.burst && b.type==='norm' && !b.burst) {
+                            [[0,-300],[0,300],[-300,0],[300,0]].forEach(v=> gd.bullets.push({x:b.x, y:b.y, w:5, h:5, vx:v[0], vy:v[1], p:1, type:'burst', hits:[e]}));
+                            b.burst = true;
+                        }
+                    }
+                });
+                gd.dragons.forEach(d => { if(checkHit(d,e)) e.hp -= d.p * dt * 10; });
+                gd.waves.forEach(w => { if(Math.abs(w.y-e.y)<20) { e.hp -= w.p * dt; if(w.poison) e.poison=4; }});
+                gd.beams.forEach(b => { if(e.x<b.x+20 && e.x+50>b.x && b.hitTimer>0.1) { e.hp-=0.5; b.hitTimer=0; }});
+
+                if(e.hp <= 0) {
+                    let r = e.max * 10;
+                    if(gd.char.id === 'c_salary' && Math.random()<0.3) r *= 2;
+                    if(gd.char.id === 'c_billion') r *= 1.25;
+                    if(gd.char.id === 'c_elon') r *= 1.5;
+                    gd.money += r; gd.score += r;
+                    if(gd.char.id === 'c_diamond' && Math.random()<0.1) userData.diamonds += 2;
+                    gd.enemies.splice(i,1);
+                }
+            });
+            
+            document.getElementById('b-money').innerText = `¥${Math.floor(gd.money)}`;
+            document.getElementById('b-timer').innerText = Math.ceil(gd.time);
+        }
+
+        function draw() {
+            ctx.fillStyle = '#222'; ctx.fillRect(0,0,canvas.width,canvas.height);
+            if(state !== 'battle') return;
+
+            // 減速ゾーン
+            if(gameData.up.slow) { ctx.fillStyle='rgba(0,0,255,0.2)'; ctx.fillRect(0,lineY-100,canvas.width,100); }
+            // レーザー
+            if(gameData.up.laser) { ctx.fillStyle='rgba(0,255,255,0.5)'; ctx.fillRect(0,lineY/2,canvas.width,5); }
+
+            // 自機
+            ctx.fillStyle = gameData.char.color; ctx.beginPath(); 
+            ctx.roundRect(player.x, player.y, player.w, player.h, 10); ctx.fill();
+            ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke();
+            
+            // オブジェクト
+            gameData.dragons.forEach(d => { ctx.fillStyle='#0f8'; ctx.fillRect(d.x, d.y, d.w, d.h); });
+            gameData.beams.forEach(b => { ctx.fillStyle='rgba(255,100,0,0.7)'; ctx.fillRect(b.x, 0, 20, player.y); });
+            gameData.waves.forEach(w => { ctx.fillStyle=w.poison?'#a0a':'#fff'; ctx.fillRect(0, w.y, canvas.width, 15); });
+            gameData.bullets.forEach(b => { 
+                ctx.fillStyle = b.bh ? '#111' : (b.crit ? '#ff0' : (b.type==='rico'?'#f0f': (b.type==='bigExp'?'#fa0':'#fff')));
+                ctx.beginPath(); ctx.arc(b.x+b.w/2, b.y+b.h/2, b.w, 0, Math.PI*2); ctx.fill();
+                if(b.bh) { ctx.strokeStyle='#fff'; ctx.lineWidth=1; ctx.stroke(); }
+            });
+            gameData.effects.forEach(e => {
+                ctx.fillStyle = `rgba(255,100,0,${e.life*3})`;
+                ctx.beginPath(); ctx.arc(e.x, e.y, e.r, 0, Math.PI*2); ctx.fill();
+            });
+            
+            // 敵
+            gameData.enemies.forEach(e => {
+                let hue = Math.max(0, (e.hp / e.max) * 120);
+                let color = `hsl(${hue}, 100%, 50%)`;
+                if(e.poison > 0) color = '#d0d'; else if(e.freeze > 0) color = '#0ff'; else if(e.burn > 0) color = '#f60';
+
+                ctx.fillStyle = color; 
+                ctx.beginPath(); ctx.roundRect(e.x, e.y, e.w, e.h, 8); ctx.fill();
+                ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+
+                ctx.font = "800 20px 'M PLUS Rounded 1c', sans-serif";
+                ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                const hpText = Math.ceil(e.hp).toString();
+                ctx.strokeStyle = '#000'; ctx.lineWidth = 4; ctx.strokeText(hpText, e.x+e.w/2, e.y+e.h/2);
+                ctx.fillStyle = '#fff'; ctx.fillText(hpText, e.x+e.w/2, e.y+e.h/2);
+            });
+            ctx.strokeStyle='#555'; ctx.beginPath(); ctx.moveTo(0, lineY); ctx.lineTo(canvas.width, lineY); ctx.stroke();
+        }
+
+        function checkHit(a,b) { return a.x < b.x+b.w && a.x+(a.w||10) > b.x && a.y < b.y+b.h && a.y+(a.h||10) > b.y; }
+        function spawnDragon(p, w) { gameData.dragons.push({x:Math.random()*(canvas.width-w), y:canvas.height, w:w, h:100, vy:-300, p:p}); }
+        function createExp(x,y,r,hpReduc,dmg,isBigExp) { 
+            gameData.effects.push({x:x, y:y, r:r, life:0.3});
+            gameData.enemies.forEach(e => { 
+                if(Math.hypot(e.x-x, e.y-y) < r + e.w) {
+                    if(isBigExp) e.hp = Math.ceil(e.hp * 0.2); // 80%減
+                    if(dmg) e.hp -= dmg;
+                }
+            }); 
+        }
+
+        function openShop() {
+            document.getElementById('shop-screen').style.display = 'flex';
+            document.getElementById('shop-money').innerText = `¥${Math.floor(gameData.money)}`;
+            const container = document.getElementById('shop-container');
+            container.innerHTML = '';
+            SHOP_ITEMS.forEach(item => {
+                const cost = Math.ceil((item.currentCost || item.cost) * gameData.discount);
+                const btn = document.createElement('button');
+                btn.className = 'up-btn';
+                btn.innerHTML = `${item.name}<br>¥${cost}`;
+                btn.onclick = () => {
+                    if(gameData.money >= cost) {
+                        gameData.money -= cost;
+                        if(item.once) gameData.up[item.id] = true; else item.action(gameData.up, item);
+                        item.currentCost = Math.ceil(cost * (item.scale || 1.2));
+                        openShop();
+                    }
+                };
+                if(item.once && gameData.up[item.id]) btn.disabled = true;
+                if(item.disabled) btn.disabled = true;
+                container.appendChild(btn);
+            });
+        }
+        function closeShop() { document.getElementById('shop-screen').style.display = 'none'; gameData.time=30; state='battle'; }
+        function gameOver() {
+            const dia = Math.round(gameData.score / 100);
+            userData.diamonds += dia;
+            if(gameData.score > userData.hiScore) userData.hiScore = gameData.score;
+            save(); alert(`終了！\n稼いだダイヤ: ${dia}`); toMenu();
+        }
+
+        canvas.addEventListener('touchmove', e => { e.preventDefault(); player.x = e.touches[0].clientX - 25; }, {passive:false});
+        canvas.addEventListener('mousemove', e => player.x = e.clientX - 25);
+        load();
+        loop();
+    </script>
+</body>
+</html>
